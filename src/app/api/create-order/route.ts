@@ -14,26 +14,19 @@ export async function POST(request: Request) {
       });
     }
 
-    const pricing = resolvePricePaise(body?.coupon);
     const { keyId, configured } = getRazorpayKeys();
-
     if (!configured) {
-      // Local / publish fallback so the form still works before secrets are set.
-      return NextResponse.json({
-        ok: true,
-        demo: true,
-        keyId: keyId || "rzp_test_demo",
-        orderId: `order_demo_${Date.now()}`,
-        amount: pricing.amountPaise,
-        currency: "INR",
-        couponApplied: pricing.couponApplied,
-        coupon: pricing.coupon,
-        label: pricing.label,
-        message:
-          "Razorpay keys not configured yet — demo order created. Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET to take live payments.",
-      });
+      return NextResponse.json(
+        {
+          ok: false,
+          message:
+            "Razorpay is not configured. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.",
+        },
+        { status: 503 },
+      );
     }
 
+    const pricing = resolvePricePaise(body?.coupon);
     const razorpay = getRazorpayClient();
     const receipt = `kb_${Date.now().toString(36)}`.slice(0, 40);
     const order = await razorpay.orders.create({
@@ -54,7 +47,6 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       ok: true,
-      demo: false,
       keyId,
       orderId: order.id,
       amount: order.amount,

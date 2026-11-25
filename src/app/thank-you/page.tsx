@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 
 type Props = {
-  searchParams: Promise<{ type?: string; demo?: string; amount?: string }>;
+  searchParams: Promise<{ type?: string; amount?: string }>;
 };
 
 export default async function ThankYouPage({ searchParams }: Props) {
@@ -35,11 +35,6 @@ export default async function ThankYouPage({ searchParams }: Props) {
             ? "Our team will activate your buyer profile within 24–48 hours. You can browse verified suppliers and post RFQs at no cost."
             : `Your ${amountLabel} soft-launch plan is confirmed. We’ll onboard your shop, KYC badge, and listings within 24–48 hours.`}
         </p>
-        {params.demo === "1" && (
-          <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
-            Demo checkout used — add Razorpay keys to take live payments.
-          </p>
-        )}
         <div className="mt-8 flex flex-col gap-2 sm:flex-row sm:justify-center">
           <Link
             href="/"

@@ -101,25 +101,9 @@ export function SignupForm() {
     orderId: string;
     amount: number;
     currency: string;
-    demo?: boolean;
   }) {
-    if (order.demo || order.orderId.startsWith("order_demo_")) {
-      const verify = await fetch("/api/verify-payment", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          demo: true,
-          razorpay_order_id: order.orderId,
-          razorpay_payment_id: `pay_demo_${Date.now()}`,
-          razorpay_signature: "demo",
-        }),
-      });
-      const data = await verify.json();
-      if (!verify.ok || !data.ok) {
-        throw new Error(data.message || "Demo payment failed");
-      }
-      window.location.href = `/thank-you?type=seller&demo=1&amount=${order.amount}`;
-      return;
+    if (!order.keyId?.startsWith("rzp_live_") || !order.orderId) {
+      throw new Error("Live Razorpay is not ready. Please try again shortly.");
     }
 
     const ready = await loadRazorpay();
@@ -245,12 +229,7 @@ export function SignupForm() {
           throw new Error(order.message || "Could not create order");
         }
 
-        setStatus({
-          type: "loading",
-          text: order.demo
-            ? "Opening demo checkout…"
-            : "Opening Razorpay…",
-        });
+        setStatus({ type: "loading", text: "Opening Razorpay…" });
         await openCheckout(order);
       } catch (err) {
         setStatus({

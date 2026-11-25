@@ -7,27 +7,29 @@ export async function POST(request: Request) {
     const orderId = String(body?.razorpay_order_id || "");
     const paymentId = String(body?.razorpay_payment_id || "");
     const signature = String(body?.razorpay_signature || "");
-    const demo = Boolean(body?.demo);
-
-    if (demo || orderId.startsWith("order_demo_")) {
-      return NextResponse.json({
-        ok: true,
-        demo: true,
-        message: "Demo payment accepted. Configure Razorpay keys for live checkout.",
-      });
-    }
 
     const { configured } = getRazorpayKeys();
     if (!configured) {
       return NextResponse.json(
         { ok: false, message: "Razorpay is not configured." },
-        { status: 400 },
+        { status: 503 },
       );
     }
 
     if (!orderId || !paymentId || !signature) {
       return NextResponse.json(
         { ok: false, message: "Missing payment details." },
+        { status: 400 },
+      );
+    }
+
+    if (
+      orderId.startsWith("order_demo_") ||
+      paymentId.startsWith("pay_demo_") ||
+      signature === "demo"
+    ) {
+      return NextResponse.json(
+        { ok: false, message: "Demo payments are disabled. Use live Razorpay checkout." },
         { status: 400 },
       );
     }

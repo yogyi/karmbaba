@@ -30,9 +30,7 @@ RAZORPAY_KEY_ID=rzp_live_...
 RAZORPAY_KEY_SECRET=...
 ```
 
-The earlier landing used payment page `https://rzp.io/rzp/H8OzPWa` (now expired). This app uses the **Orders + Checkout** API so coupon pricing can charge ₹99 or ₹1 dynamically.
-
-Without keys, seller checkout runs in **demo mode** so you can still test the flow.
+This app uses live **Razorpay Orders + Checkout** so coupon pricing can charge ₹99 or ₹1 dynamically. Demo checkout is disabled — both `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` are required for seller payments.
 
 ## Scripts
 
