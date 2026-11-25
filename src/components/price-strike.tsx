@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import gsap from "gsap";
+import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 
 type PriceStrikeProps = {
@@ -15,39 +14,11 @@ export function PriceStrike({
   size = "hero",
   offerActive = true,
 }: PriceStrikeProps) {
-  const rootRef = useRef<HTMLDivElement>(null);
+  const [cut, setCut] = useState(false);
 
   useEffect(() => {
-    const root = rootRef.current;
-    if (!root) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
-    const slash = root.querySelector<HTMLElement>("[data-slash]");
-    const neu = root.querySelector<HTMLElement>("[data-new-price]");
-    const badge = root.querySelector<HTMLElement>("[data-offer-badge]");
-
-    const tl = gsap.timeline({ delay: 0.45 });
-    tl.fromTo(
-      slash,
-      { scaleX: 0, opacity: 0 },
-      { scaleX: 1, opacity: 1, duration: 0.55, ease: "power3.inOut", transformOrigin: "left center" },
-    )
-      .fromTo(
-        neu,
-        { scale: 0.85, opacity: 0.4, y: 10 },
-        { scale: 1, opacity: 1, y: 0, duration: 0.65, ease: "back.out(1.6)" },
-        "-=0.2",
-      )
-      .fromTo(
-        badge,
-        { y: 8, opacity: 0 },
-        { y: 0, opacity: 1, duration: 0.4, ease: "power2.out" },
-        "-=0.25",
-      );
-
-    return () => {
-      tl.kill();
-    };
+    const t = window.setTimeout(() => setCut(true), 600);
+    return () => window.clearTimeout(t);
   }, []);
 
   const sizes = {
@@ -69,7 +40,7 @@ export function PriceStrike({
   }[size];
 
   return (
-    <div ref={rootRef} className={cn("inline-flex flex-col items-start gap-2", className)}>
+    <div className={cn("inline-flex flex-col items-start gap-1", className)}>
       <div className="flex flex-wrap items-end gap-3 sm:gap-4">
         <span
           className={cn(
@@ -79,17 +50,19 @@ export function PriceStrike({
         >
           ₹99
           <span
-            data-slash
             aria-hidden
-            className="pointer-events-none absolute left-[-6%] top-1/2 h-[3px] w-[112%] origin-left rounded-full bg-[#FF4D2E] opacity-0 shadow-[0_0_14px_rgba(255,77,46,0.85)]"
+            className={cn(
+              "pointer-events-none absolute left-[-6%] top-1/2 h-[3px] origin-left rounded-full bg-[#FF4D2E] shadow-[0_0_12px_rgba(255,77,46,0.8)] transition-all duration-700 ease-out",
+              cut ? "w-[112%] opacity-100" : "w-0 opacity-0",
+            )}
           />
         </span>
         <span className="flex items-baseline gap-1.5">
           <span
-            data-new-price
             className={cn(
               "font-display font-extrabold tracking-tight text-transparent bg-clip-text bg-gradient-to-br from-[#FFB347] via-[#FF7A00] to-[#FF3D00]",
               sizes.neu,
+              cut ? "animate-price-pop" : "opacity-70 scale-95",
             )}
           >
             ₹{offerActive ? "1" : "99"}
@@ -100,10 +73,7 @@ export function PriceStrike({
         </span>
       </div>
       {offerActive && (
-        <span
-          data-offer-badge
-          className="inline-flex items-center gap-2 rounded-md bg-[#FF7A00]/15 px-2.5 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-[#FFB347] ring-1 ring-[#FF7A00]/35 opacity-0"
-        >
+        <span className="inline-flex items-center gap-2 rounded-md bg-[#FF7A00]/15 px-2.5 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-[#FFB347] ring-1 ring-[#FF7A00]/35">
           Special offer · apply coupon at checkout
         </span>
       )}
