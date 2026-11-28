@@ -204,7 +204,41 @@ export function SignupForm() {
         if (files.product) fd.append("product_file", files.product);
         if (files.pdf) fd.append("catalog_pdf", files.pdf);
 
-        await fetch("/api/submit", { method: "POST", body: fd });
+        const submitRes = await fetch("/api/submit", { method: "POST", body: fd });
+        const submitData = await submitRes.json().catch(() => ({}));
+        if (!submitRes.ok || submitData.success === false) {
+          throw new Error(
+            submitData.message ||
+              "Could not save your signup and uploads. Please try again.",
+          );
+        }
+
+        // Browser-side FormSubmit so karm@karmbaba.com gets lead + image links
+        // even when server outbound email providers are blocked.
+        if (submitData.clientMail?.to) {
+          try {
+            await fetch(`https://formsubmit.co/ajax/${submitData.clientMail.to}`, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Accept: "application/json",
+              },
+              body: JSON.stringify({
+                _subject: submitData.clientMail.subject,
+                _template: "table",
+                _captcha: "false",
+                ...submitData.clientMail.fields,
+                upload_links: (submitData.clientMail.uploadLinks || []).join("\n") || "No files",
+                image_urls: (submitData.uploads || [])
+                  .filter((u: { url?: string }) => u.url)
+                  .map((u: { key: string; url: string }) => `${u.key}: ${u.url}`)
+                  .join("\n"),
+              }),
+            });
+          } catch {
+            // Non-blocking — files are already saved to Blob / local disk.
+          }
+        }
 
         if (role === "buyer") {
           window.location.href = "/thank-you?type=buyer";

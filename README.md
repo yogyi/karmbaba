@@ -10,7 +10,9 @@ Buyers join free. Sellers pay **₹99/month** by default, or **₹1/month** afte
 - Animated ₹99 → ₹1 special-offer price treatment
 - Signup form with GSTIN, product images, product file upload, and PDF catalog upload
 - Coupon unlock for ₹1/month Razorpay checkout
-- Lead capture emailed to `karm@karmbaba.com`
+- Signup uploads are saved to **Vercel Blob** (public links you can open) and emailed to `karm@karmbaba.com` with those image links (optional Resend for real file attachments)
+
+
 
 ## Run locally
 

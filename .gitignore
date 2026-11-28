@@ -24,6 +24,10 @@
 .DS_Store
 *.pem
 
+# lead uploads (local copies of signup attachments)
+/uploads
+
+
 # debug
 npm-debug.log*
 yarn-debug.log*
