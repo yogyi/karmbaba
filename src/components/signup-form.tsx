@@ -213,30 +213,61 @@ export function SignupForm() {
           );
         }
 
-        // Browser-side FormSubmit so karm@karmbaba.com gets lead + image links
-        // even when server outbound email providers are blocked.
+        // Always notify owner inbox from the browser too (backup if server mail fails).
+        // Email includes openable image/file links so the owner can view uploads.
         if (submitData.clientMail?.to) {
-          try {
-            await fetch(`https://formsubmit.co/ajax/${submitData.clientMail.to}`, {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                Accept: "application/json",
-              },
-              body: JSON.stringify({
-                _subject: submitData.clientMail.subject,
-                _template: "table",
-                _captcha: "false",
-                ...submitData.clientMail.fields,
-                upload_links: (submitData.clientMail.uploadLinks || []).join("\n") || "No files",
-                image_urls: (submitData.uploads || [])
-                  .filter((u: { url?: string }) => u.url)
-                  .map((u: { key: string; url: string }) => `${u.key}: ${u.url}`)
-                  .join("\n"),
-              }),
-            });
-          } catch {
-            // Non-blocking — files are already saved to Blob / local disk.
+          const uploadLinks =
+            (submitData.clientMail.uploadLinks || []).join("\n") || "No files";
+          const mailBody = {
+            _subject: submitData.clientMail.subject,
+            _template: "table",
+            _captcha: "false",
+            _honey: "",
+            ...submitData.clientMail.fields,
+            upload_links: uploadLinks,
+            image_urls: uploadLinks,
+            archive_url: submitData.clientMail.archiveUrl || "",
+            message: [
+              "New Karm Baba soft-launch signup",
+              `Notify: ${submitData.clientMail.to}`,
+              "",
+              ...Object.entries(submitData.clientMail.fields || {})
+                .filter(([k]) => !String(k).startsWith("_"))
+                .map(([k, v]) => `${k}: ${v}`),
+              "",
+              "Uploads (open links to view images/files):",
+              uploadLinks,
+              submitData.clientMail.archiveUrl
+                ? `Lead archive: ${submitData.clientMail.archiveUrl}`
+                : "",
+            ]
+              .filter(Boolean)
+              .join("\n"),
+          };
+
+          // Retry once — FormSubmit is the owner notification path.
+          let mailed = Boolean(submitData.emailed);
+          for (let attempt = 0; attempt < 2 && !mailed; attempt += 1) {
+            try {
+              const mailRes = await fetch(
+                `https://formsubmit.co/ajax/${submitData.clientMail.to}`,
+                {
+                  method: "POST",
+                  headers: {
+                    "Content-Type": "application/json",
+                    Accept: "application/json",
+                  },
+                  body: JSON.stringify(mailBody),
+                },
+              );
+              const mailData = await mailRes.json().catch(() => ({}));
+              mailed =
+                mailRes.ok &&
+                mailData.success !== false &&
+                mailData.success !== "false";
+            } catch {
+              mailed = false;
+            }
           }
         }
 

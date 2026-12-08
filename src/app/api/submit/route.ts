@@ -1,26 +1,21 @@
 import { NextResponse } from "next/server";
 import { put } from "@vercel/blob";
-import { Resend } from "resend";
 import { mkdir, writeFile } from "fs/promises";
 import path from "path";
+import {
+  LEAD_EMAIL,
+  archiveLeadToBlob,
+  notifyOwner,
+  type LeadUpload,
+} from "@/lib/lead-notify";
 
 export const runtime = "nodejs";
 
-const LEAD_EMAIL =
-  process.env.LEAD_NOTIFY_EMAIL?.trim() || "karm@karmbaba.com";
 const MAX_TOTAL_BYTES = 12 * 1024 * 1024;
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
 function safeFileName(name: string) {
   return name.replace(/[^\w.\-()+ ]+/g, "_").slice(0, 120) || "upload.bin";
-}
-
-function escapeHtml(value: string) {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
 }
 
 async function saveLocalCopy(file: File, key: string) {
@@ -36,7 +31,10 @@ async function saveLocalCopy(file: File, key: string) {
     }
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     const filename = `${stamp}_${key}_${safeFileName(file.name)}`;
-    await writeFile(path.join(dir, filename), Buffer.from(await file.arrayBuffer()));
+    await writeFile(
+      path.join(dir, filename),
+      Buffer.from(await file.arrayBuffer()),
+    );
     return filename;
   } catch (error) {
     console.warn("local upload save skipped", error);
@@ -62,74 +60,6 @@ async function saveToBlob(file: File, key: string) {
     type: file.type || "file",
     url: blob.url,
   };
-}
-
-async function emailWithResend(params: {
-  fields: Record<string, string>;
-  uploads: {
-    key: string;
-    name: string;
-    size: number;
-    type: string;
-    url?: string;
-    buffer?: Buffer;
-  }[];
-}) {
-  const apiKey = process.env.RESEND_API_KEY?.trim();
-  if (!apiKey) return { ok: false, detail: "RESEND_API_KEY not set" };
-
-  const from =
-    process.env.LEAD_FROM_EMAIL?.trim() ||
-    "Karm Baba Leads <onboarding@resend.dev>";
-  const resend = new Resend(apiKey);
-
-  const rows = Object.entries(params.fields)
-    .filter(([k]) => !k.startsWith("_"))
-    .map(
-      ([k, v]) =>
-        `<tr><td style="padding:6px 10px;border:1px solid #e5e7eb;"><b>${escapeHtml(k)}</b></td><td style="padding:6px 10px;border:1px solid #e5e7eb;">${escapeHtml(v)}</td></tr>`,
-    )
-    .join("");
-
-  const imageHtml = params.uploads
-    .filter((u) => u.type.startsWith("image/") && u.url)
-    .map(
-      (u) =>
-        `<p><b>${escapeHtml(u.key)}</b><br/><a href="${escapeHtml(u.url!)}">${escapeHtml(u.name)}</a><br/><img src="${escapeHtml(u.url!)}" alt="${escapeHtml(u.name)}" style="max-width:420px;border-radius:8px;margin-top:6px;" /></p>`,
-    )
-    .join("");
-
-  const linkHtml = params.uploads
-    .map(
-      (u) =>
-        `<li><b>${escapeHtml(u.key)}</b>: <a href="${escapeHtml(u.url || "#")}">${escapeHtml(u.name)}</a> (${Math.round(u.size / 1024)} KB)</li>`,
-    )
-    .join("");
-
-  const attachments = params.uploads
-    .filter((u) => u.buffer)
-    .map((u) => ({
-      filename: `${u.key}__${safeFileName(u.name)}`,
-      content: u.buffer!,
-    }));
-
-  const { data, error } = await resend.emails.send({
-    from,
-    to: [LEAD_EMAIL],
-    replyTo: params.fields.email || undefined,
-    subject: `New ${params.fields.role || "Lead"} Signup — Karm Baba Soft Launch`,
-    html: `
-      <h2>New Karm Baba signup</h2>
-      <table style="border-collapse:collapse;font-family:sans-serif;font-size:14px;">${rows}</table>
-      <h3>Uploads</h3>
-      <ul>${linkHtml || "<li>No files uploaded</li>"}</ul>
-      ${imageHtml}
-    `,
-    attachments: attachments.length ? attachments : undefined,
-  });
-
-  if (error) return { ok: false, detail: error.message };
-  return { ok: true, detail: data?.id || "sent" };
 }
 
 export async function POST(request: Request) {
@@ -186,14 +116,7 @@ export async function POST(request: Request) {
     }
 
     const savedNames: string[] = [];
-    const uploads: {
-      key: string;
-      name: string;
-      size: number;
-      type: string;
-      url?: string;
-      buffer?: Buffer;
-    }[] = [];
+    const uploads: LeadUpload[] = [];
 
     for (const item of files) {
       const saved = await saveLocalCopy(item.file, item.key);
@@ -221,7 +144,25 @@ export async function POST(request: Request) {
       });
     }
 
-    const emailed = await emailWithResend({ fields, uploads });
+    if (files.length > 0 && uploads.every((u) => !u.url)) {
+      return NextResponse.json(
+        {
+          success: false,
+          message:
+            "Could not store uploaded images. Please try again in a moment.",
+        },
+        { status: 503 },
+      );
+    }
+
+    let archiveUrl: string | null = null;
+    try {
+      archiveUrl = await archiveLeadToBlob({ fields, uploads });
+    } catch (error) {
+      console.warn("lead archive failed", error);
+    }
+
+    const notified = await notifyOwner({ fields, uploads });
 
     console.info("lead-submit", {
       role: fields.role,
@@ -229,18 +170,22 @@ export async function POST(request: Request) {
       business: fields.business,
       fileCount: files.length,
       blobUrls: uploads.map((u) => u.url).filter(Boolean),
+      archiveUrl,
       savedNames,
-      emailed: emailed.ok,
-      emailDetail: emailed.detail,
+      emailed: notified.emailed,
+      via: notified.via,
+      attempts: notified.attempts,
       notify: LEAD_EMAIL,
     });
 
     return NextResponse.json({
       success: true,
-      emailed: emailed.ok,
+      emailed: notified.emailed,
+      emailVia: notified.via,
       notify: LEAD_EMAIL,
       fileCount: files.length,
       saved: savedNames,
+      archiveUrl,
       uploads: uploads.map(({ key, name, size, type, url }) => ({
         key,
         name,
@@ -248,7 +193,7 @@ export async function POST(request: Request) {
         type,
         url,
       })),
-      // Client can forward these links to FormSubmit from the browser.
+      // Browser FormSubmit backup so owner still gets mail + image links.
       clientMail: {
         to: LEAD_EMAIL,
         subject: `New ${fields.role || "Lead"} Signup — Karm Baba Soft Launch`,
@@ -256,6 +201,7 @@ export async function POST(request: Request) {
         uploadLinks: uploads
           .filter((u) => u.url)
           .map((u) => `${u.key}: ${u.url}`),
+        archiveUrl,
       },
     });
   } catch (error) {
